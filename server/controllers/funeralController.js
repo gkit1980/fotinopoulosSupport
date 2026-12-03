@@ -3,8 +3,29 @@ const funeralDAO = require('../daos/funeralDAO');
 const anouncementDAO = require('../daos/anouncementDAO');
 const relativeDAO = require('../daos/relativeDAO');
 const FuneralDAO = require('../daos/funeralDAO');
+const Funeral = require('../models/funeral');
+const { calculatePercentage, getAthensMonthBounds } = require('../utils/monthlyStats');
 
 const router = express.Router();
+
+router.get('/stats/monthly', async (req, res) => {
+    try {
+        const { previousMonthStart, currentMonthStart, nextMonthStart } = getAthensMonthBounds();
+        const [current, previous] = await Promise.all([
+            Funeral.countDocuments({
+                burialDate: { $gte: currentMonthStart, $lt: nextMonthStart }
+            }),
+            Funeral.countDocuments({
+                burialDate: { $gte: previousMonthStart, $lt: currentMonthStart }
+            })
+        ]);
+
+        res.json({ current, previous, percentage: calculatePercentage(current, previous) });
+    } catch (error) {
+        console.error('Failed to get monthly funeral stats:', error);
+        res.status(500).json({ error: 'Failed to get monthly funeral stats' });
+    }
+});
 
 // Get all funerals
 router.get('/', async (req, res) => {

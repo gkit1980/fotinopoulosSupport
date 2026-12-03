@@ -1,7 +1,28 @@
 const express = require('express');
 const memorialDAO = require('../daos/memorialDAO.js');
+const Memorial = require('../models/memorial');
+const { calculatePercentage, getAthensMonthBounds } = require('../utils/monthlyStats');
 
 const router = express.Router();
+
+router.get('/stats/monthly', async (req, res) => {
+    try {
+        const { previousMonthStart, currentMonthStart, nextMonthStart } = getAthensMonthBounds();
+        const [current, previous] = await Promise.all([
+            Memorial.countDocuments({
+                date: { $gte: currentMonthStart, $lt: nextMonthStart }
+            }),
+            Memorial.countDocuments({
+                date: { $gte: previousMonthStart, $lt: currentMonthStart }
+            })
+        ]);
+
+        res.json({ current, previous, percentage: calculatePercentage(current, previous) });
+    } catch (error) {
+        console.error('Failed to get monthly memorial stats:', error);
+        res.status(500).json({ error: 'Failed to get monthly memorial stats' });
+    }
+});
 
 // GET all memorials
 router.get('/',async (req, res) => {

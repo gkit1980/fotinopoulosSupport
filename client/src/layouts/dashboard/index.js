@@ -41,18 +41,22 @@ import { useEffect,useState } from "react";
 import NotificationsOverview from "layouts/dashboard/components/NotificationsOverview";
 
 
+const API_URL = "https://entypafotinopoulosserver.azurewebsites.net";
 
 function Dashboard() {
   const { sales, tasks } = reportsLineChartData;
 
   const [countFunerals,setCountFunerals] = useState(null);
   const [countMemorials,setCountMemorials] = useState(null);
-
+  const [funeralStats, setFuneralStats] = useState(null);
+  const [memorialStats, setMemorialStats] = useState(null);
+  const [funeralStatsError, setFuneralStatsError] = useState(false);
+  const [memorialStatsError, setMemorialStatsError] = useState(false);
 
 
 
   useEffect(() => {
-    fetch('https://entypafotinopoulosserver.azurewebsites.net/funeral/')
+    fetch(`${API_URL}/funeral/`)
       .then(response => response.json())
       .then(data => {
         console.log('Success:', data);
@@ -64,7 +68,7 @@ function Dashboard() {
   
   
   useEffect(() => {
-    fetch('https://entypafotinopoulosserver.azurewebsites.net/memorial/')
+    fetch(`${API_URL}/memorial/`)
       .then(response => response.json())
       .then(data => {
         console.log('Success:', data);
@@ -73,6 +77,52 @@ function Dashboard() {
         // setIsLoading(false);
       });
   }, []);
+
+  useEffect(() => {
+    fetch(`${API_URL}/funeral/stats/monthly`)
+      .then(response => {
+        if (!response.ok) {
+          throw new Error(`Funeral stats request failed: ${response.status}`);
+        }
+        return response.json();
+      })
+      .then(setFuneralStats)
+      .catch(error => {
+        console.error('Failed to load monthly funeral stats:', error);
+        setFuneralStatsError(true);
+      });
+  }, []);
+
+  useEffect(() => {
+    fetch(`${API_URL}/memorial/stats/monthly`)
+      .then(response => {
+        if (!response.ok) {
+          throw new Error(`Memorial stats request failed: ${response.status}`);
+        }
+        return response.json();
+      })
+      .then(setMemorialStats)
+      .catch(error => {
+        console.error('Failed to load monthly memorial stats:', error);
+        setMemorialStatsError(true);
+      });
+  }, []);
+
+  const getPercentageDisplay = (stats, hasError) => {
+    if (hasError) {
+      return { color: "error", amount: "Σφάλμα", label: "δεν φορτώθηκαν τα στατιστικά" };
+    }
+    if (!stats) {
+      return { color: "success", amount: <Skeleton width={50} />, label: "από τον προηγούμενο μήνα" };
+    }
+    if (stats.percentage === null) {
+      return { color: "info", amount: "Νέο", label: "σε σχέση με τον προηγούμενο μήνα" };
+    }
+
+    const color = stats.percentage > 0 ? "success" : stats.percentage < 0 ? "error" : "info";
+    const amount = `${stats.percentage > 0 ? "+" : ""}${stats.percentage}%`;
+    return { color, amount, label: "από τον προηγούμενο μήνα" };
+  };
   
 
 
@@ -89,11 +139,7 @@ function Dashboard() {
                 icon="leaderboard"
                 title="Κηδείες"
                 count={countFunerals === null ? <Skeleton width={50} /> : countFunerals}
-                percentage={{
-                  color: "success",
-                  amount: "+3%",
-                  label: "απο τον προηγούμενο μήνα",
-                }}
+                percentage={getPercentageDisplay(funeralStats, funeralStatsError)}
               />
             </MDBox>
           </Grid>
@@ -104,11 +150,7 @@ function Dashboard() {
                 icon="store"
                 title="Μνημόσυνα"
                 count={countMemorials === null ? <Skeleton width={50} /> : countMemorials}
-                percentage={{
-                  color: "success",
-                  amount: "+1%",
-                  label: "απο τον προηγούμενο μήνα",
-                }}
+                percentage={getPercentageDisplay(memorialStats, memorialStatsError)}
               />
             </MDBox>
           </Grid>
