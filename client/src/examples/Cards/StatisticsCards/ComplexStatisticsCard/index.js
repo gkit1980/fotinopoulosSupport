@@ -25,7 +25,7 @@ import Icon from "@mui/material/Icon";
 import MDBox from "components/MDBox";
 import MDTypography from "components/MDTypography";
 
-function ComplexStatisticsCard({ color, title, count, percentage, icon }) {
+function ComplexStatisticsCard({ color, title, period, count, totalCount, percentage, icon }) {
   return (
     <Card>
       <MDBox display="flex" justifyContent="space-between" pt={1} px={2}>
@@ -50,6 +50,9 @@ function ComplexStatisticsCard({ color, title, count, percentage, icon }) {
           <MDTypography variant="button" fontWeight="light" color="text">
             {title}
           </MDTypography>
+          <MDTypography variant="caption" color="text" display="block">
+            {period}
+          </MDTypography>
           <MDTypography variant="h4">{count}</MDTypography>
         </MDBox>
       </MDBox>
@@ -65,6 +68,9 @@ function ComplexStatisticsCard({ color, title, count, percentage, icon }) {
             {percentage.amount}
           </MDTypography>
           &nbsp;{percentage.label}
+        </MDTypography>
+        <MDTypography component="p" variant="caption" color="text" display="block">
+          Σύνολο: {totalCount}
         </MDTypography>
       </MDBox>
     </Card>
@@ -94,7 +100,9 @@ ComplexStatisticsCard.propTypes = {
     "dark",
   ]),
   title: PropTypes.string.isRequired,
-  count: PropTypes.element,//PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
+  period: PropTypes.string,
+  count: PropTypes.oneOfType([PropTypes.element, PropTypes.number, PropTypes.string]),
+  totalCount: PropTypes.node,
   percentage: PropTypes.shape({
   color: PropTypes.oneOf([
       "primary",

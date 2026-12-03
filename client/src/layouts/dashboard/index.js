@@ -42,12 +42,17 @@ import NotificationsOverview from "layouts/dashboard/components/NotificationsOve
 
 
 const API_URL = "https://entypafotinopoulosserver.azurewebsites.net";
+const currentMonthLabel = new Intl.DateTimeFormat("el-GR", {
+  month: "long",
+  year: "numeric",
+  timeZone: "Europe/Athens",
+}).format(new Date());
 
 function Dashboard() {
   const { sales, tasks } = reportsLineChartData;
 
-  const [countFunerals,setCountFunerals] = useState(null);
-  const [countMemorials,setCountMemorials] = useState(null);
+  const [totalFunerals,setTotalFunerals] = useState(null);
+  const [totalMemorials,setTotalMemorials] = useState(null);
   const [funeralStats, setFuneralStats] = useState(null);
   const [memorialStats, setMemorialStats] = useState(null);
   const [funeralStatsError, setFuneralStatsError] = useState(false);
@@ -60,7 +65,7 @@ function Dashboard() {
       .then(response => response.json())
       .then(data => {
         console.log('Success:', data);
-        setCountFunerals(data.length);
+        setTotalFunerals(data.length);
         // setIsLoading(false);
       });
   }, []);
@@ -72,7 +77,7 @@ function Dashboard() {
       .then(response => response.json())
       .then(data => {
         console.log('Success:', data);
-        setCountMemorials(data.length);
+        setTotalMemorials(data.length);
         // setMappedData(data);
         // setIsLoading(false);
       });
@@ -138,7 +143,9 @@ function Dashboard() {
               <ComplexStatisticsCard
                 icon="leaderboard"
                 title="Κηδείες"
-                count={countFunerals === null ? <Skeleton width={50} /> : countFunerals}
+                period={currentMonthLabel}
+                count={funeralStats ? funeralStats.current : funeralStatsError ? "—" : <Skeleton width={50} />}
+                totalCount={totalFunerals === null ? <Skeleton width={50} /> : totalFunerals}
                 percentage={getPercentageDisplay(funeralStats, funeralStatsError)}
               />
             </MDBox>
@@ -149,7 +156,9 @@ function Dashboard() {
                 color="success"
                 icon="store"
                 title="Μνημόσυνα"
-                count={countMemorials === null ? <Skeleton width={50} /> : countMemorials}
+                period={currentMonthLabel}
+                count={memorialStats ? memorialStats.current : memorialStatsError ? "—" : <Skeleton width={50} />}
+                totalCount={totalMemorials === null ? <Skeleton width={50} /> : totalMemorials}
                 percentage={getPercentageDisplay(memorialStats, memorialStatsError)}
               />
             </MDBox>
