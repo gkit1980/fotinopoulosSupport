@@ -1,7 +1,48 @@
 const Memorial = require('../models/memorial');
 const moment = require('moment');
 
+const memorialSortFields = {
+  Fullname: 'fullname',
+  Date: 'date',
+  FortydOrYear: 'fortydOrYear',
+  Church: 'church',
+  Address: 'address',
+  Phones: 'phones',
+  Disc: 'disc',
+  Cake: 'cake',
+  SakTsantKout: 'sakTsantKout',
+  Stolismos: 'stolismos',
+  Schedules: 'schedules',
+  Price: 'price'
+};
+
 class MemorialDAO {
+    static isSupportedSortField(field) {
+        return Object.prototype.hasOwnProperty.call(memorialSortFields, field);
+    }
+
+    static async getMemorialsPage({ page, pageSize, search, sortBy, sortOrder }) {
+        try {
+            const filter = search
+                ? { fullname: { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }
+                : {};
+            const sortField = memorialSortFields[sortBy];
+            const sortDirection = sortOrder === 'asc' ? 1 : -1;
+
+            const [items, total] = await Promise.all([
+                Memorial.find(filter)
+                    .sort({ [sortField]: sortDirection, _id: 1 })
+                    .skip((page - 1) * pageSize)
+                    .limit(pageSize),
+                Memorial.countDocuments(filter)
+            ]);
+
+            return { items, total };
+        } catch (error) {
+            throw new Error(`Failed to get paginated memorials: ${error.message}`);
+        }
+    }
+
   static  async createMemorial(memorialData) {
         try {
             const memorial = new Memorial(memorialData);

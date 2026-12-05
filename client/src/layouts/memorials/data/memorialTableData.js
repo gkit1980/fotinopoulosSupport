@@ -14,7 +14,7 @@ import Icon from "@mui/material/Icon";
 // Images
 import fotinopoulos from "assets/images/fotinopoulos.png";
 
-import { useEffect, useState,useRef,useContext } from "react";
+import { useCallback, useEffect, useState,useRef,useContext } from "react";
 import { makeStyles } from '@mui/styles'
 import DialogMemorial from "components/DialogMemorial";
 import { Dialog,DialogContent,DialogTitle,DialogActions,DialogContentText,Button } from '@mui/material';
@@ -43,7 +43,17 @@ const useStyles = makeStyles({
 
 
 
-export default function data(text,create,setIsLoading,sortField,sortOrder) {
+export default function data(
+  text,
+  create,
+  setIsLoading,
+  sortField,
+  sortOrder,
+  pageIndex,
+  pageSize,
+  setTotalCount,
+  setPageIndex
+) {
 
   const auth = useContext(AuthContext);
 
@@ -52,6 +62,7 @@ export default function data(text,create,setIsLoading,sortField,sortOrder) {
 
   const dialogRef = useRef(null);
   const [mappedData, setMappedData] = useState([]);
+  const [loadError, setLoadError] = useState(false);
   const classes = useStyles();
 
   const [selectedRowId, setSelectedRowId] = useState(null);
@@ -71,20 +82,39 @@ export default function data(text,create,setIsLoading,sortField,sortOrder) {
   dayjs.extend(timezone);
 
 
+const loadMemorialPage = useCallback(() => {
+  const params = new URLSearchParams({
+    page: String(pageIndex + 1),
+    limit: String(pageSize),
+    search: text,
+    sortBy: sortField,
+    sortOrder
+  });
+
+  setIsLoading(true);
+  setLoadError(false);
+
+  return fetch(`https://entypafotinopoulosserver.azurewebsites.net/memorial/paged?${params}`)
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`Memorial list request failed: ${response.status}`);
+      }
+      return response.json();
+    })
+    .then(({ items, total }) => {
+      setMappedData(items);
+      setTotalCount(total);
+    })
+    .catch(error => {
+      console.error('Failed to load memorials:', error);
+      setLoadError(true);
+    })
+    .finally(() => setIsLoading(false));
+}, [pageIndex, pageSize, setIsLoading, setLoadError, setMappedData, setTotalCount, sortField, sortOrder, text]);
+
 useEffect(() => {
-  fetch('https://entypafotinopoulosserver.azurewebsites.net/memorial/')
-    .then(response => response.json())
-    .then(data => {
-      console.log('Success:', data);
-      setMappedData(data);
-
-      if(!create)
-      setIsLoading(false);
-
-
-
-    });
-}, [create]);
+  loadMemorialPage();
+}, [create, loadMemorialPage]);
 
 
 
@@ -246,8 +276,7 @@ const dateObject = new Date(year, month, day);
           console.log('Success:', data);
           setSelectedRow(null);
 
-          setMappedData([...mappedData, createdMemorialFormData]);
-          setIsLoading(false);
+          loadMemorialPage();
 
           //notify event
        notifyEvent(formData);
@@ -342,18 +371,10 @@ const handleUpdate = (formData) => {
     
       notifyUpdateEvent(memorialChanges,formData.fullname,'Στοιχεία Μνημοσύνου');
 
-      //fetch the updated data
-          fetch('https://entypafotinopoulosserver.azurewebsites.net/memorial/')
-          .then(response => response.json())
-          .then(data => {
-            console.log('Success:', data);
-            setIsLoading(false);
-            setMappedData(data);
+      loadMemorialPage().then(() => {
             setSelectedRow(null);
             setSelectedRowId(null);
-          
-          });
-      
+      });
 
 
     })
@@ -434,9 +455,14 @@ const handleDelete = (row) => {
     console.log('Success Delete:', data);
 
     setSelectedRow(null);
-    // Update the mappedData state to remove the deleted item
-    setMappedData(mappedData.filter(item => item._id !== row._id));
-    setIsLoading(false);
+    const remainingMemorials = mappedData.filter(item => item._id !== row._id);
+    setMappedData(remainingMemorials);
+    setTotalCount(currentTotal => Math.max(0, currentTotal - 1));
+    if (remainingMemorials.length === 0 && pageIndex > 0) {
+      setPageIndex(pageIndex - 1);
+    } else {
+      setIsLoading(false);
+    }
  
     //delete the anouncement
 
@@ -728,11 +754,11 @@ const fetchData = () => {
       { Header: "Στολισμός", accessor: "Stolismos", align: "center" },
       { Header: "Προγράμματα", accessor: "Schedules", align: "center" },
       { Header: "Τιμή", accessor: "Price", align: "center" },
-      { Header: "Αναλυτικα", accessor: "more", align: "center" },
-      { Header: "", accessor: "edit", align: "center" },
-      { Header: "", accessor: "delete", align: "center" }
+      { Header: "Αναλυτικα", accessor: "more", align: "center", disableSortBy: true },
+      { Header: "", accessor: "edit", align: "center", disableSortBy: true },
+      { Header: "", accessor: "delete", align: "center", disableSortBy: true }
     ],
-    rows: mappedData.filter(item => item.fullname.includes(text)).map((item) => ({
+    rows: mappedData.map((item) => ({
       Fullname: item.fullname,
       Date: formatDate(item.date),
       FortydOrYear: (
@@ -908,30 +934,9 @@ const fetchData = () => {
 
 
 
-let { columns, rows } = fetchData();
+const { columns, rows } = fetchData();
 
-  // Sort rows based on sortField and sortOrder
-  if (sortField) {
-    rows = rows.sort((a, b) => {
-        // Function to parse "dd/MM/yyyy HH:mm" to a Date object
-      const parseDate = (dateString) => {
-        const [datePart, timePart] = dateString.split(' ');
-        const [day, month, year] = datePart.split('/');
-        const [hours, minutes] = timePart.split(':');
-        return new Date(year, month - 1, day, hours, minutes);
-      };
-
-      const dateA = parseDate(a[sortField]);
-      const dateB = parseDate(b[sortField]);
-
-      // Compare the Date objects
-      if (dateA < dateB) return sortOrder === 'asc' ? -1 : 1;
-      if (dateA > dateB) return sortOrder === 'asc' ? 1 : -1;
-      return 0;
-    });
-  }
-
-  return { columns, rows };
+  return { columns, rows, loadError };
 
  
 }  

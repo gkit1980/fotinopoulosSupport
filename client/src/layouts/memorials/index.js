@@ -58,13 +58,36 @@ function Memorials() {
 
   const [isLoading, setIsLoading] = useState(true);
   const [searchValue, setSearchValue] = useState('');
+  const [debouncedSearchValue, setDebouncedSearchValue] = useState('');
   const [open, setOpen] = useState(false);
   const [create, setCreate] = useState(false); 
-  const [sortField, setSortField] = useState('Date'); // Default sort field
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalCount, setTotalCount] = useState(0);
+  const [sortField, setSortField] = useState('Date');
   const [sortOrder, setSortOrder] = useState('desc'); // Default sort order
 
+  useEffect(() => {
+    const timeoutId = setTimeout(() => {
+      setPageIndex(0);
+      setDebouncedSearchValue(searchValue);
+    }, 300);
+
+    return () => clearTimeout(timeoutId);
+  }, [searchValue]);
+
   const classes = useStyles();
-  const {columns,rows} = memorialTableData(searchValue,create,setIsLoading,sortField, sortOrder);
+  const {columns,rows,loadError} = memorialTableData(
+    debouncedSearchValue,
+    create,
+    setIsLoading,
+    sortField,
+    sortOrder,
+    pageIndex,
+    pageSize,
+    setTotalCount,
+    setPageIndex
+  );
 
 
 
@@ -184,7 +207,8 @@ function Memorials() {
                 .then(response => response.json())
                 .then(data => {
                   console.log('Success:', data);
-                  setCreate(true);
+                  setPageIndex(0);
+                  setCreate(currentCreate => !currentCreate);
                   notifyEvent(formData);
         
           
@@ -212,7 +236,8 @@ function Memorials() {
         .then(response => response.json())
         .then(data => {
           console.log('Success:', data);
-          setCreate(true);
+          setPageIndex(0);
+          setCreate(currentCreate => !currentCreate);
           notifyEvent(formData);
 
   
@@ -302,21 +327,40 @@ function Memorials() {
 
               </MDBox>
               <MDBox pt={3}>
+              {loadError && (
+                <MDTypography color="error" px={3} pb={2}>
+                  Δεν ήταν δυνατή η φόρτωση των μνημοσύνων. Δοκιμάστε ξανά.
+                </MDTypography>
+              )}
               {
               isLoading ? <LoadingSpinner asOverlay /> : (
                     <DataTable
                       table={{ columns, rows }}
                       isSorted={true}
+                      manualPagination
+                      manualSortBy
+                      pageCount={Math.ceil(totalCount / pageSize)}
+                      totalCount={totalCount}
+                      pageIndex={pageIndex}
+                      pageSize={pageSize}
+                      onPaginationChange={(nextPageIndex, nextPageSize) => {
+                        setPageIndex(nextPageIndex);
+                        setPageSize(nextPageSize);
+                      }}
+                      initialSortBy={[{ id: sortField, desc: sortOrder === 'desc' }]}
+                      onSortChange={(nextSortBy) => {
+                        if (nextSortBy.length === 0) {
+                          setSortField('Date');
+                          setSortOrder('desc');
+                        } else {
+                          setSortField(nextSortBy[0].id);
+                          setSortOrder(nextSortBy[0].desc ? 'desc' : 'asc');
+                        }
+                        setPageIndex(0);
+                      }}
                       entriesPerPage={true}
                       showTotalEntries={true}
                       noEndBorder
-                      sortField={sortField}
-                      sortOrder={sortOrder}
-                      oncSortChange={(field) => {
-                        const order = sortField === field && sortOrder === 'asc' ? 'desc' : 'asc';
-                        setSortField(field);
-                        setSortOrder(order);
-                      }}
                     />
                   )
               }
