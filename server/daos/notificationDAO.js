@@ -27,6 +27,22 @@ class NotificationDAO {
         }
     }
 
+    async getNotificationsPage({ page, pageSize }) {
+        try {
+            const [items, total] = await Promise.all([
+                Notification.find()
+                    .sort({ createdAt: -1, _id: -1 })
+                    .skip((page - 1) * pageSize)
+                    .limit(pageSize),
+                Notification.countDocuments()
+            ]);
+
+            return { items, total };
+        } catch (error) {
+            throw new Error(`Failed to get paginated notifications: ${error.message}`);
+        }
+    }
+
     // Method to get a specific anouncement by ID
     async getNotificationById(notificationId) {
         try {

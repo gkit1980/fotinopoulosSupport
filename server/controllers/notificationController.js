@@ -3,6 +3,25 @@ const NotificationDAO = require('../daos/notificationDAO');
 
 const router = express.Router();
 
+router.get('/paged', async (req, res) => {
+    const page = req.query.page === undefined ? 1 : Number(req.query.page);
+    const pageSize = req.query.limit === undefined ? 20 : Number(req.query.limit);
+
+    if (!Number.isInteger(page) || page < 1) {
+        return res.status(400).json({ error: 'page must be a positive integer' });
+    }
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+        return res.status(400).json({ error: 'limit must be an integer between 1 and 100' });
+    }
+
+    try {
+        const result = await NotificationDAO.getNotificationsPage({ page, pageSize });
+        res.json({ ...result, page, pageSize });
+    } catch (error) {
+        console.error('Failed to get paginated notifications:', error);
+        res.status(500).json({ error: 'Failed to get paginated notifications' });
+    }
+});
 
 // GET all Notifications
 router.get('/',async (req, res) => {

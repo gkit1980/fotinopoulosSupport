@@ -38,6 +38,7 @@ const relativeRoutes = require('./controllers/relativeController.js');
 const anouncementRoutes = require('./controllers/anouncementController.js');
 const authenticationRoutes = require('./controllers/userController.js');
 const notificationRoutes = require('./controllers/notificationController.js');
+const dashboardRoutes = require('./controllers/dashboardController.js');
 
 // Step 4: Connect to MongoDB
 
@@ -57,6 +58,7 @@ app.use('/relative', relativeRoutes);
 app.use('/authenticate', authenticationRoutes);
 app.use('/anouncement', anouncementRoutes);
 app.use('/notification', notificationRoutes);
+app.use('/dashboard', dashboardRoutes);
 
 
 // Error handling middleware

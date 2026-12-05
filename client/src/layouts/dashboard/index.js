@@ -51,67 +51,34 @@ const currentMonthLabel = new Intl.DateTimeFormat("el-GR", {
 function Dashboard() {
   const { sales, tasks } = reportsLineChartData;
 
-  const [totalFunerals,setTotalFunerals] = useState(null);
-  const [totalMemorials,setTotalMemorials] = useState(null);
-  const [funeralStats, setFuneralStats] = useState(null);
-  const [memorialStats, setMemorialStats] = useState(null);
-  const [funeralStatsError, setFuneralStatsError] = useState(false);
-  const [memorialStatsError, setMemorialStatsError] = useState(false);
-
-
+  const [dashboardStats, setDashboardStats] = useState(null);
+  const [dashboardStatsError, setDashboardStatsError] = useState(false);
 
   useEffect(() => {
-    fetch(`${API_URL}/funeral/`)
-      .then(response => response.json())
-      .then(data => {
-        console.log('Success:', data);
-        setTotalFunerals(data.length);
-        // setIsLoading(false);
-      });
-  }, []);
-  
-  
-  
-  useEffect(() => {
-    fetch(`${API_URL}/memorial/`)
-      .then(response => response.json())
-      .then(data => {
-        console.log('Success:', data);
-        setTotalMemorials(data.length);
-        // setMappedData(data);
-        // setIsLoading(false);
-      });
-  }, []);
+    const controller = new AbortController();
 
-  useEffect(() => {
-    fetch(`${API_URL}/funeral/stats/monthly`)
+    fetch(`${API_URL}/dashboard/stats`, { signal: controller.signal })
       .then(response => {
         if (!response.ok) {
-          throw new Error(`Funeral stats request failed: ${response.status}`);
+          throw new Error(`Dashboard stats request failed: ${response.status}`);
         }
         return response.json();
       })
-      .then(setFuneralStats)
+      .then(setDashboardStats)
       .catch(error => {
-        console.error('Failed to load monthly funeral stats:', error);
-        setFuneralStatsError(true);
+        if (error.name === 'AbortError') {
+          return;
+        }
+
+        console.error('Failed to load dashboard stats:', error);
+        setDashboardStatsError(true);
       });
+
+    return () => controller.abort();
   }, []);
 
-  useEffect(() => {
-    fetch(`${API_URL}/memorial/stats/monthly`)
-      .then(response => {
-        if (!response.ok) {
-          throw new Error(`Memorial stats request failed: ${response.status}`);
-        }
-        return response.json();
-      })
-      .then(setMemorialStats)
-      .catch(error => {
-        console.error('Failed to load monthly memorial stats:', error);
-        setMemorialStatsError(true);
-      });
-  }, []);
+  const funeralStats = dashboardStats ? dashboardStats.funerals : null;
+  const memorialStats = dashboardStats ? dashboardStats.memorials : null;
 
   const getPercentageDisplay = (stats, hasError) => {
     if (hasError) {
@@ -144,9 +111,9 @@ function Dashboard() {
                 icon="leaderboard"
                 title="Κηδείες"
                 period={currentMonthLabel}
-                count={funeralStats ? funeralStats.current : funeralStatsError ? "—" : <Skeleton width={50} />}
-                totalCount={totalFunerals === null ? <Skeleton width={50} /> : totalFunerals}
-                percentage={getPercentageDisplay(funeralStats, funeralStatsError)}
+                count={funeralStats ? funeralStats.current : dashboardStatsError ? "—" : <Skeleton width={50} />}
+                totalCount={funeralStats ? funeralStats.total : dashboardStatsError ? "—" : <Skeleton width={50} />}
+                percentage={getPercentageDisplay(funeralStats, dashboardStatsError)}
               />
             </MDBox>
           </Grid>
@@ -157,9 +124,9 @@ function Dashboard() {
                 icon="store"
                 title="Μνημόσυνα"
                 period={currentMonthLabel}
-                count={memorialStats ? memorialStats.current : memorialStatsError ? "—" : <Skeleton width={50} />}
-                totalCount={totalMemorials === null ? <Skeleton width={50} /> : totalMemorials}
-                percentage={getPercentageDisplay(memorialStats, memorialStatsError)}
+                count={memorialStats ? memorialStats.current : dashboardStatsError ? "—" : <Skeleton width={50} />}
+                totalCount={memorialStats ? memorialStats.total : dashboardStatsError ? "—" : <Skeleton width={50} />}
+                percentage={getPercentageDisplay(memorialStats, dashboardStatsError)}
               />
             </MDBox>
           </Grid>

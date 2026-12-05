@@ -25,35 +25,48 @@ import Skeleton from 'react-loading-skeleton';
 import Button from '@mui/material/Button'; // Import Material-UI Button
 
 
-// Material Dashboard 2 React example components
-import TimelineItem from "examples/Timeline/TimelineItem";
-
-
 function NotificationsOverview() {
-
-  const [notifications, setNotifications] = useState(null);
+  const [notifications, setNotifications] = useState([]);
   const [currentPage, setCurrentPage] = useState(1);
-  const notificationsPerPage = 20; // Number of notifications per page
+  const [totalCount, setTotalCount] = useState(0);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const notificationsPerPage = 20;
 
   useEffect(() => {
-     
-    fetch('https://entypafotinopoulosserver.azurewebsites.net/notification/')
-    .then(response => response.json())
-    .then(data => {
+    const controller = new AbortController();
+    setIsLoading(true);
+    setLoadError(false);
 
-      data.sort((a, b) => {
-        // Convert createdAt to Date objects if they are not already
-        const dateA = new Date(a.createdAt);
-        const dateB = new Date(b.createdAt);
-      
-        return dateB - dateA; // For ascending order; use `dateB - dateA` for descending
+    fetch(`https://entypafotinopoulosserver.azurewebsites.net/notification/paged?page=${currentPage}&limit=${notificationsPerPage}`, {
+      signal: controller.signal,
+    })
+      .then(response => {
+        if (!response.ok) {
+          throw new Error(`Notification request failed: ${response.status}`);
+        }
+        return response.json();
+      })
+      .then(({ items, total }) => {
+        setNotifications(items);
+        setTotalCount(total);
+      })
+      .catch(error => {
+        if (error.name === 'AbortError') {
+          return;
+        }
+
+        console.error('Failed to load notifications:', error);
+        setLoadError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
       });
-      console.log('Success:', data);
-      setNotifications(data);
-     
-    });
-    
-}, []);
+
+    return () => controller.abort();
+  }, [currentPage]);
 
 
 const formatDate = (isoString) => {
@@ -71,14 +84,6 @@ const formatDate = (isoString) => {
 };
 
 
-  // Pagination logic
-  const indexOfLastNotification = currentPage * notificationsPerPage;
-  const indexOfFirstNotification = indexOfLastNotification - notificationsPerPage;
-  const currentNotifications = notifications ? notifications.slice(indexOfFirstNotification, indexOfLastNotification) : [];
-
-  const paginate = (pageNumber) => setCurrentPage(pageNumber);
-
-
   return (
     <Card sx={{ height: "100%" }}>
       <MDBox pt={3} px={3}>
@@ -86,27 +91,32 @@ const formatDate = (isoString) => {
          Τελευταίες Ενέργειες
         </MDTypography>
         <MDBox mt={1} mb={2}>
-       <div>
-              {notifications==null ? (
-              <Skeleton width={1000} height={20}/>
+          {isLoading ? (
+            <Skeleton width="100%" height={20} count={3} />
+          ) : loadError ? (
+            <MDTypography color="error">
+              Δεν ήταν δυνατή η φόρτωση των ειδοποιήσεων.
+            </MDTypography>
+          ) : notifications.length === 0 ? (
+            <MDTypography color="text">Δεν υπάρχουν ειδοποιήσεις.</MDTypography>
           ) : (
             <ul>
-              {currentNotifications.map((notification, index) => (
-                <li key={index}>
-                <MDTypography variant="h6" fontWeight="regular" k>{notification.title}:{notification.message} στίς {formatDate(notification.createdAt)}</MDTypography>
+              {notifications.map(notification => (
+                <li key={notification._id}>
+                  <MDTypography variant="h6" fontWeight="regular">
+                    {notification.title}: {notification.message} στις {formatDate(notification.createdAt)}
+                  </MDTypography>
                 </li>
-
               ))}
             </ul>
           )}
-        </div>
-        {notifications && (
+        {totalCount > notificationsPerPage && !loadError && (
           <div style={{ display: 'flex', justifyContent: 'flex-start', marginTop: '20px',gap: '20px' }}>
               <Button
                 variant="contained"
                 color="primary"
-                onClick={() => paginate(currentPage - 1)}
-                disabled={currentPage === 1}
+                onClick={() => setCurrentPage(currentPage - 1)}
+                disabled={currentPage === 1 || isLoading}
                 style={{ color: 'white' }}
               >
                 Προηγούμενο
@@ -114,12 +124,15 @@ const formatDate = (isoString) => {
               <Button
                 variant="contained"
                 color="primary"
-                onClick={() => paginate(currentPage + 1)}
-                disabled={indexOfLastNotification >= notifications.length}
+                onClick={() => setCurrentPage(currentPage + 1)}
+                disabled={currentPage * notificationsPerPage >= totalCount || isLoading}
                 style={{ color: 'white' }}
               >
                 Επόμενο
               </Button>
+              <MDTypography variant="button" color="text">
+                Σελίδα {currentPage} από {Math.ceil(totalCount / notificationsPerPage)}
+              </MDTypography>
             </div>
           )}
         </MDBox>
