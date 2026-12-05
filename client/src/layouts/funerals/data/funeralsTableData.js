@@ -11,7 +11,7 @@ import { Dialog,DialogContent,DialogTitle,DialogActions,DialogContentText,Button
 // Images
 import fotinopoulos from "assets/images/fotinopoulos.png";
 
-import { useEffect, useState,useRef,useContext } from "react";
+import { useCallback, useEffect, useState,useRef,useContext } from "react";
 import DialogFuneral from "components/DialogFuneral";
 import { makeStyles } from '@mui/styles'
 import { AuthContext } from "../../../context/auth-context";
@@ -36,7 +36,17 @@ const useStyles = makeStyles({
 
 
 
-export default function data(text,open,setIsLoading,createFuneral,sortField, sortOrder) {
+export default function data(
+  text,
+  setIsLoading,
+  createFuneral,
+  sortField,
+  sortOrder,
+  pageIndex,
+  pageSize,
+  setTotalCount,
+  setPageIndex
+) {
 
   const auth = useContext(AuthContext);
 
@@ -48,6 +58,7 @@ export default function data(text,open,setIsLoading,createFuneral,sortField, sor
 // Create a ref for the dialog content
   // eslint-disable-next-line react-hooks/rules-of-hooks
   const [mappedData, setMappedData] = useState([]);
+  const [loadError, setLoadError] = useState(false);
   const classes = useStyles();
 
 // Step 1: Use a state variable to track the currently open dialog by row identifier (e.g., `selectedRowId`).
@@ -71,19 +82,41 @@ export default function data(text,open,setIsLoading,createFuneral,sortField, sor
 
 
 
+const loadFuneralPage = useCallback(() => {
+  const params = new URLSearchParams({
+    page: String(pageIndex + 1),
+    limit: String(pageSize),
+    search: text,
+    sortBy: sortField,
+    sortOrder
+  });
+
+  setIsLoading(true);
+  setLoadError(false);
+
+  return fetch(`https://entypafotinopoulosserver.azurewebsites.net/funeral/paged?${params}`)
+    .then(response => {
+      if (!response.ok) {
+        throw new Error(`Funeral list request failed: ${response.status}`);
+      }
+      return response.json();
+    })
+    .then(({ items, total }) => {
+      setMappedData(items);
+      setTotalCount(total);
+    })
+    .catch(error => {
+      console.error('Failed to load funerals:', error);
+      setLoadError(true);
+    })
+    .finally(() => setIsLoading(false));
+}, [pageIndex, pageSize, setIsLoading, setLoadError, setMappedData, setTotalCount, sortField, sortOrder, text]);
+
 useEffect(() => {
-  fetch('https://entypafotinopoulosserver.azurewebsites.net/funeral/')
-    .then(response => response.json())
-    .then(data => {
-      console.log('Success:', data);
-      setMappedData(data);
-
-      if(!createFuneral)
-      setIsLoading(false);
-
-     
-    });
-}, [text,open,createFuneral]);
+  if (!createFuneral) {
+    loadFuneralPage();
+  }
+}, [createFuneral, loadFuneralPage]);
 
 
 
@@ -333,6 +366,7 @@ const handleCreate = (formData) => {
 
         //  setSelectedRow(x)
           setMappedData([...mappedData, createdFuneralFormData]);
+          setTotalCount(currentTotal => currentTotal + 1);
           setIsLoading(false);
 
           //notify event
@@ -392,8 +426,12 @@ const handleDelete = (id) => {
 
     setSelectedRow(null);
     setIsLoading(false);
-    // Update the mappedData state to remove the deleted item
-    setMappedData(mappedData.filter(item => item._id !== id));
+    const remainingFunerals = mappedData.filter(item => item._id !== id);
+    setMappedData(remainingFunerals);
+    setTotalCount(currentTotal => Math.max(0, currentTotal - 1));
+    if (remainingFunerals.length === 0 && pageIndex > 0) {
+      setPageIndex(pageIndex - 1);
+    }
   })
   .catch((error) => {
     console.error('Error:', error);
@@ -542,16 +580,10 @@ setIsLoading(true);
     console.log('Success:', data);
 
     //fetch the updated data
-    fetch('https://entypafotinopoulosserver.azurewebsites.net/funeral/')
-    .then(response => response.json())
-    .then(data => {
-      console.log('Success:', data);
+    loadFuneralPage().then(() => {
       notifyUpdateEvent(relativeChanges,formData.fullname,'Συγγενείς');
-      setIsLoading(false);
-      setMappedData(data);
       setSelectedRow(null);
       setSelectedRowId(null);
-    
     });
 
 
@@ -936,11 +968,11 @@ const fetchData = () => {
       // { Header: "Επάγγελμα", accessor: "profession", align: "center" },
       // { Header: "Κατοικία", accessor: "residence", align: "center" },
       // { Header: "Τόπος θανάτου", accessor: "placeOfDeath", align: "center" },
-      { Header: "Πληροφορίες", accessor: "more", align: "center" },
-      { Header: "", accessor: "edit", align: "center" },
-      { Header: "", accessor: "delete", align: "center" }
+      { Header: "Πληροφορίες", accessor: "more", align: "center", disableSortBy: true },
+      { Header: "", accessor: "edit", align: "center", disableSortBy: true },
+      { Header: "", accessor: "delete", align: "center", disableSortBy: true }
     ],
-    rows: mappedData.filter(item => item.fullname.includes(text)).map((item) => ({
+    rows: mappedData.map((item) => ({
       Fullname: item.fullname,
       burialDate: formatDate(item.burialDate),
       church: item.church,
@@ -1108,28 +1140,7 @@ const fetchData = () => {
 let { columns, rows } = fetchData();
 
 
-  // Sort rows based on sortField and sortOrder
-  if (sortField) {
-    rows = rows.sort((a, b) => {
-     // Function to parse "dd/MM/yyyy HH:mm" to a Date object
-     const parseDate = (dateString) => {
-          const [datePart, timePart] = dateString.split(' ');
-          const [day, month, year] = datePart.split('/');
-          const [hours, minutes] = timePart.split(':');
-          return new Date(year, month - 1, day, hours, minutes);
-  };
-
-  const dateA = parseDate(a[sortField]);
-  const dateB = parseDate(b[sortField]);
-
-  // Compare the Date objects
-  if (dateA < dateB) return sortOrder === 'asc' ? -1 : 1;
-  if (dateA > dateB) return sortOrder === 'asc' ? 1 : -1;
-  return 0;
-    });
-  }
-
-  return { columns, rows };
+  return { columns, rows, loadError };
 
 
 }  

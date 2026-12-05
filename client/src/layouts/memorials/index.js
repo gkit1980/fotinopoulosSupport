@@ -64,7 +64,7 @@ function Memorials() {
   const [sortOrder, setSortOrder] = useState('desc'); // Default sort order
 
   const classes = useStyles();
-  const {columns,rows} = memorialTableData(searchValue,open,create,setIsLoading,sortField, sortOrder);
+  const {columns,rows} = memorialTableData(searchValue,create,setIsLoading,sortField, sortOrder);
 
 
 

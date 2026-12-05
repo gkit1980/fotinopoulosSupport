@@ -13,7 +13,7 @@ Coded by www.creative-tim.com
 * The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 */
 
-import { useMemo, useEffect, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 
 // prop-types is a library for typechecking of props
 import PropTypes from "prop-types";
@@ -47,6 +47,15 @@ function DataTable({
   pagination,
   isSorted,
   noEndBorder,
+  manualPagination,
+  pageCount,
+  totalCount,
+  pageIndex: controlledPageIndex,
+  pageSize: controlledPageSize,
+  onPaginationChange,
+  manualSortBy,
+  initialSortBy,
+  onSortChange,
 }) {
 
   const defaultValue = entriesPerPage.defaultValue ? entriesPerPage.defaultValue : 10;
@@ -57,7 +66,15 @@ function DataTable({
   const data = useMemo(() => table.rows, [table]);
 
   const tableInstance = useTable(
-    { columns, data, initialState: { pageIndex: 0 }, autoResetPage: false },
+    {
+      columns,
+      data,
+      manualPagination,
+      manualSortBy,
+      pageCount: manualPagination ? pageCount : undefined,
+      initialState: { pageIndex: 0, pageSize: defaultValue || 10, sortBy: initialSortBy },
+      autoResetPage: false,
+    },
     useGlobalFilter,
     useSortBy,
     usePagination
@@ -74,25 +91,60 @@ function DataTable({
     canPreviousPage,
     canNextPage,
     gotoPage,
-    nextPage,
-    previousPage,
     setPageSize,
     setGlobalFilter,
-    state: { pageIndex, pageSize, globalFilter },
+    state: { pageIndex, pageSize, globalFilter, sortBy },
   } = tableInstance;
 
-  // Set the default value for the entries per page when component mounts
-  useEffect(() => setPageSize(defaultValue || 10), [defaultValue]);
+  const previousSortBy = useRef(JSON.stringify(initialSortBy));
 
-  // Set the entries per page value based on the select value
-  const setEntriesPerPage = (value) => setPageSize(value);
+  useEffect(() => {
+    setPageSize(manualPagination ? controlledPageSize : defaultValue || 10);
+  }, [controlledPageSize, defaultValue, manualPagination, setPageSize]);
+
+  useEffect(() => {
+    if (manualPagination && pageIndex !== controlledPageIndex) {
+      gotoPage(controlledPageIndex);
+    }
+  }, [controlledPageIndex, gotoPage, manualPagination, pageIndex]);
+
+  useEffect(() => {
+    const currentSortBy = JSON.stringify(sortBy);
+    if (!manualSortBy || currentSortBy === previousSortBy.current) {
+      return;
+    }
+
+    previousSortBy.current = currentSortBy;
+    if (onSortChange) {
+      onSortChange(sortBy);
+    }
+  }, [manualSortBy, onSortChange, sortBy]);
+
+  const goToPage = (nextPageIndex) => {
+    const lastPageIndex = Math.max(pageOptions.length - 1, 0);
+    const page = Math.max(0, Math.min(nextPageIndex, lastPageIndex));
+    gotoPage(page);
+    if (manualPagination && onPaginationChange) {
+      onPaginationChange(page, pageSize);
+    }
+  };
+
+  const setEntriesPerPage = (value) => {
+    setPageSize(value);
+    if (manualPagination) {
+      gotoPage(0);
+      if (onPaginationChange) {
+        onPaginationChange(0, value);
+      }
+    }
+  };
 
   // Render the paginations
   const renderPagination = pageOptions.map((option) => (
     <MDPagination
       item
       key={option}
-      onClick={() => gotoPage(Number(option))}
+      onClick={() => goToPage(Number(option))}
       active={pageIndex === option}
     >
       {option + 1}
@@ -100,14 +152,14 @@ function DataTable({
   ));
 
   // Handler for the input to set the pagination index
-  const handleInputPagination = ({ target: { value } }) =>
-    value > pageOptions.length || value < 0 ? gotoPage(0) : gotoPage(Number(value));
-
-  // Customized page options starting from 1
   const customizedPageOptions = pageOptions.map((option) => option + 1);
 
-  // Setting value for the pagination input
-  const handleInputPaginationValue = ({ target: value }) => gotoPage(Number(value.value - 1));
+  const handleInputPagination = ({ target: { value } }) => {
+    const page = Number(value);
+    if (Number.isInteger(page) && page >= 1 && page <= pageOptions.length) {
+      goToPage(page - 1);
+    }
+  };
 
   // Search input value state
   const [search, setSearch] = useState(globalFilter);
@@ -133,12 +185,19 @@ function DataTable({
   };
 
   // Setting the entries starting point
-  const entriesStart = pageIndex === 0 ? pageIndex + 1 : pageIndex * pageSize + 1;
+  let entriesStart;
+  if (manualPagination) {
+    entriesStart = totalCount === 0 ? 0 : pageIndex * pageSize + 1;
+  } else {
+    entriesStart = pageIndex === 0 ? pageIndex + 1 : pageIndex * pageSize + 1;
+  }
 
   // Setting the entries ending point
   let entriesEnd;
 
-  if (pageIndex === 0) {
+  if (manualPagination) {
+    entriesEnd = Math.min((pageIndex + 1) * pageSize, totalCount);
+  } else if (pageIndex === 0) {
     entriesEnd = pageSize;
   } else if (pageIndex === pageOptions.length - 1) {
     entriesEnd = rows.length;
@@ -233,7 +292,7 @@ function DataTable({
         {showTotalEntries && (
           <MDBox mb={{ xs: 3, sm: 0 }}>
             <MDTypography variant="button" color="secondary" fontWeight="regular">
-            Δείχνει απο {entriesStart} μεχρι {entriesEnd} σέ σύνολο {rows.length} εγγραφές
+            Δείχνει απο {entriesStart} μεχρι {entriesEnd} σέ σύνολο {manualPagination ? totalCount : rows.length} εγγραφές
             </MDTypography>
           </MDBox>
         )}
@@ -243,7 +302,7 @@ function DataTable({
             color={pagination.color ? pagination.color : "info"}
           >
             {canPreviousPage && (
-              <MDPagination item onClick={() => previousPage()}>
+              <MDPagination item onClick={() => goToPage(pageIndex - 1)}>
                 <Icon sx={{ fontWeight: "bold" }}>chevron_left</Icon>
               </MDPagination>
             )}
@@ -252,14 +311,14 @@ function DataTable({
                 <MDInput
                   inputProps={{ type: "number", min: 1, max: customizedPageOptions.length }}
                   value={customizedPageOptions[pageIndex]}
-                  onChange={(handleInputPagination, handleInputPaginationValue)}
+                  onChange={handleInputPagination}
                 />
               </MDBox>
             ) : (
               renderPagination
             )}
             {canNextPage && (
-              <MDPagination item onClick={() => nextPage()}>
+              <MDPagination item onClick={() => goToPage(pageIndex + 1)}>
                 <Icon sx={{ fontWeight: "bold" }}>chevron_right</Icon>
               </MDPagination>
             )}
@@ -278,6 +337,15 @@ DataTable.defaultProps = {
   pagination: { variant: "gradient", color: "info" },
   isSorted: true,
   noEndBorder: false,
+  manualPagination: false,
+  pageCount: 0,
+  totalCount: 0,
+  pageIndex: 0,
+  pageSize: 10,
+  onPaginationChange: null,
+  manualSortBy: false,
+  initialSortBy: [],
+  onSortChange: null,
 };
 
 // Typechecking props for the DataTable
@@ -307,6 +375,20 @@ DataTable.propTypes = {
   }),
   isSorted: PropTypes.bool,
   noEndBorder: PropTypes.bool,
+  manualPagination: PropTypes.bool,
+  pageCount: PropTypes.number,
+  totalCount: PropTypes.number,
+  pageIndex: PropTypes.number,
+  pageSize: PropTypes.number,
+  onPaginationChange: PropTypes.func,
+  manualSortBy: PropTypes.bool,
+  initialSortBy: PropTypes.arrayOf(
+    PropTypes.shape({
+      id: PropTypes.string.isRequired,
+      desc: PropTypes.bool.isRequired,
+    })
+  ),
+  onSortChange: PropTypes.func,
 };
 
 export default DataTable;

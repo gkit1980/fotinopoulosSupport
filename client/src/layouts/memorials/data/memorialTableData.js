@@ -43,7 +43,7 @@ const useStyles = makeStyles({
 
 
 
-export default function data(text,open,create,setIsLoading,sortField,sortOrder) {
+export default function data(text,create,setIsLoading,sortField,sortOrder) {
 
   const auth = useContext(AuthContext);
 
@@ -84,7 +84,7 @@ useEffect(() => {
 
 
     });
-}, [text,open,create]);
+}, [create]);
 
 
 

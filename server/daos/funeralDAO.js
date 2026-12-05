@@ -1,9 +1,48 @@
 const Funeral = require('../models/funeral');
 const moment = require('moment');
 
+const funeralSortFields = {
+    Fullname: 'fullname',
+    burialDate: 'burialDate',
+    church: 'church',
+    burialLocation: 'burialLocation',
+    Age: 'age',
+    FatherMotherName: 'fatherMotherName',
+    Afm: 'afm',
+    Amka: 'amka',
+    Foreas: 'foreas',
+    spouseName: 'spouseName'
+};
+
 // Import the necessary modules and dependencies
 
 class FuneralDAO {
+    static isSupportedSortField(field) {
+        return Object.prototype.hasOwnProperty.call(funeralSortFields, field);
+    }
+
+    static async getFuneralsPage({ page, pageSize, search, sortBy, sortOrder }) {
+        try {
+            const filter = search
+                ? { fullname: { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' } }
+                : {};
+            const sortField = funeralSortFields[sortBy];
+            const sortDirection = sortOrder === 'asc' ? 1 : -1;
+
+            const [items, total] = await Promise.all([
+                Funeral.find(filter)
+                    .sort({ [sortField]: sortDirection, _id: 1 })
+                    .skip((page - 1) * pageSize)
+                    .limit(pageSize),
+                Funeral.countDocuments(filter)
+            ]);
+
+            return { items, total };
+        } catch (error) {
+            throw new Error(`Failed to get paginated funerals: ${error.message}`);
+        }
+    }
+
     // Create a new funeral
     static async createFuneral(data) {
         try {

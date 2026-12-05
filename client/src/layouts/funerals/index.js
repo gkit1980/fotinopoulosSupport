@@ -27,7 +27,7 @@ import DashboardNavbar from "examples/Navbars/DashboardNavbar";
 import Footer from "examples/Footer";
 import DataTable from "examples/Tables/DataTable";
 
-import { useState,useContext} from "react";
+import { useState,useEffect,useContext} from "react";
 
 import LoadingSpinner from '../../shared/UIElements/LoadingSpinner';
 // Images
@@ -60,15 +60,37 @@ const useStyles = makeStyles({
 
   const [isLoading, setIsLoading] = useState(true);
   const [searchValue, setSearchValue] = useState('');
+  const [debouncedSearchValue, setDebouncedSearchValue] = useState('');
   const [open, setOpen] = useState(false);
   const [createFuneral, setCreateFuneral] = useState(false);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pageSize, setPageSize] = useState(10);
+  const [totalCount, setTotalCount] = useState(0);
 
   const [sortField, setSortField] = useState('burialDate'); // Default sort field
   const [sortOrder, setSortOrder] = useState('desc'); // Default sort order
 
+  useEffect(() => {
+    const timeoutId = setTimeout(() => {
+      setPageIndex(0);
+      setDebouncedSearchValue(searchValue);
+    }, 300);
+
+    return () => clearTimeout(timeoutId);
+  }, [searchValue]);
 
   const classes = useStyles();
-  const {columns,rows} = funeralsTableData(searchValue,open,setIsLoading,createFuneral,sortField,sortOrder)
+  const {columns,rows,loadError} = funeralsTableData(
+    debouncedSearchValue,
+    setIsLoading,
+    createFuneral,
+    sortField,
+    sortOrder,
+    pageIndex,
+    pageSize,
+    setTotalCount,
+    setPageIndex
+  );
 
 
   const handleClick = () => {
@@ -348,21 +370,40 @@ const useStyles = makeStyles({
 
               </MDBox>
               <MDBox pt={3}>
+              {loadError && (
+                <MDTypography color="error" px={3} pb={2}>
+                  Δεν ήταν δυνατή η φόρτωση των κηδειών. Δοκιμάστε ξανά.
+                </MDTypography>
+              )}
               {
               isLoading ? <LoadingSpinner asOverlay /> : (
             <DataTable
                 table={{ columns, rows }}
                 isSorted={true}
+                manualPagination
+                manualSortBy
+                pageCount={Math.ceil(totalCount / pageSize)}
+                totalCount={totalCount}
+                pageIndex={pageIndex}
+                pageSize={pageSize}
+                onPaginationChange={(nextPageIndex, nextPageSize) => {
+                  setPageIndex(nextPageIndex);
+                  setPageSize(nextPageSize);
+                }}
+                initialSortBy={[{ id: sortField, desc: sortOrder === 'desc' }]}
+                onSortChange={(nextSortBy) => {
+                  if (nextSortBy.length === 0) {
+                    setSortField('burialDate');
+                    setSortOrder('desc');
+                  } else {
+                    setSortField(nextSortBy[0].id);
+                    setSortOrder(nextSortBy[0].desc ? 'desc' : 'asc');
+                  }
+                  setPageIndex(0);
+                }}
                 entriesPerPage={true}
                 showTotalEntries={true}
                 noEndBorder
-                sortField={sortField}
-                sortOrder={sortOrder}
-                oncSortChange={(field) => {
-                  const order = sortField === field && sortOrder === 'asc' ? 'desc' : 'asc';
-                  setSortField(field);
-                  setSortOrder(order);
-                }}
               />
                   )
               }

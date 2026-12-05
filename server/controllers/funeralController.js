@@ -27,6 +27,44 @@ router.get('/stats/monthly', async (req, res) => {
     }
 });
 
+router.get('/paged', async (req, res) => {
+    const page = req.query.page === undefined ? 1 : Number(req.query.page);
+    const pageSize = req.query.limit === undefined ? 10 : Number(req.query.limit);
+    const search = req.query.search === undefined ? '' : req.query.search;
+    const sortBy = req.query.sortBy === undefined ? 'burialDate' : req.query.sortBy;
+    const sortOrder = req.query.sortOrder === undefined ? 'desc' : req.query.sortOrder;
+
+    if (!Number.isInteger(page) || page < 1) {
+        return res.status(400).json({ error: 'page must be a positive integer' });
+    }
+    if (!Number.isInteger(pageSize) || pageSize < 1 || pageSize > 100) {
+        return res.status(400).json({ error: 'limit must be an integer between 1 and 100' });
+    }
+    if (typeof search !== 'string' || search.length > 100) {
+        return res.status(400).json({ error: 'search must be a string of at most 100 characters' });
+    }
+    if (typeof sortBy !== 'string' || !funeralDAO.isSupportedSortField(sortBy)) {
+        return res.status(400).json({ error: 'unsupported sort field' });
+    }
+    if (sortOrder !== 'asc' && sortOrder !== 'desc') {
+        return res.status(400).json({ error: 'sortOrder must be asc or desc' });
+    }
+
+    try {
+        const result = await funeralDAO.getFuneralsPage({
+            page,
+            pageSize,
+            search: search.trim(),
+            sortBy,
+            sortOrder
+        });
+        res.json({ ...result, page, pageSize });
+    } catch (error) {
+        console.error('Failed to get paginated funerals:', error);
+        res.status(500).json({ error: 'Failed to get paginated funerals' });
+    }
+});
+
 // Get all funerals
 router.get('/', async (req, res) => {
     try {
